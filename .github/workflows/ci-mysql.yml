@@ -1,0 +1,54 @@
+name: Audit MySQL
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: ["audit/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mysql-critical:
+    name: MySQL - Flyway - Critical Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: ci_root_only
+          MYSQL_DATABASE: mlc_rh_ci
+          MYSQL_USER: mlc_ci
+          MYSQL_PASSWORD: ci_test_only
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      - name: Tests existants et compilation
+        run: mvn -B clean verify
+      - name: Audit MySQL et migrations
+        env:
+          CI_MYSQL_URL: jdbc:mysql://127.0.0.1:3306/mlc_rh_ci?allowPublicKeyRetrieval=true&useSSL=false&serverTimezone=UTC
+          CI_MYSQL_USER: mlc_ci
+          CI_MYSQL_PASSWORD: ci_test_only
+        run: mvn -B -Dtest=MysqlCriticalTest -Dspring.profiles.active=ci-mysql test
+      - name: Publication des rapports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: audit-mysql-reports
+          path: target/surefire-reports/
+          if-no-files-found: warn
+          retention-days: 7
