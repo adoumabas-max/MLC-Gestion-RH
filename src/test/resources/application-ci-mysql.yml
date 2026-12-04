@@ -1,0 +1,21 @@
+spring:
+  datasource:
+    url: ${CI_MYSQL_URL}
+    username: ${CI_MYSQL_USER}
+    password: ${CI_MYSQL_PASSWORD}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.MySQLDialect
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    validate-on-migrate: true
+    baseline-on-migrate: false
+    clean-disabled: true
+app:
+  jwt:
+    secret: ci-only-test-key-not-for-production-2026
+    expiration-min: 15
