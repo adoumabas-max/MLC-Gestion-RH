@@ -13,7 +13,7 @@ public class CustomUserDetailsService implements UserDetailsService {
 
     @Override
     public UserDetails loadUserByUsername(String login) throws UsernameNotFoundException {
-        var u = repo.findByLogin(login)
+        var u = repo.findByLogin(login).filter(x -> "MLC".equals(x.getSociete()))
                 .orElseThrow(() -> new UsernameNotFoundException("Utilisateur inconnu : " + login));
         return User.withUsername(u.getLogin())
                 .password(u.getMotDePasse())

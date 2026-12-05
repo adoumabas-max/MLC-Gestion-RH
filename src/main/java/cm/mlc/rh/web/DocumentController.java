@@ -6,6 +6,9 @@ import cm.mlc.rh.report.JasperReportService;
 import cm.mlc.rh.service.PaieResult;
 import org.springframework.http.*;
 import org.springframework.stereotype.Controller;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.server.ResponseStatusException;
+import cm.mlc.rh.security.AccountAccess;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 
@@ -13,6 +16,7 @@ import java.util.List;
 
 /** M10 — Documents & attestations : génération PDF (JasperReports). */
 @Controller
+@PreAuthorize("@accountAccess.autorise(authentication, 'DRH,PAIE,AUDITEUR')")
 public class DocumentController {
 
     private final SalarieRepository salaries;
@@ -27,19 +31,19 @@ public class DocumentController {
 
     @GetMapping("/documents")
     public String page(Model model) {
-        model.addAttribute("salaries", salaries.findAll());
+        model.addAttribute("salaries", AccountAccess.salariesMlc(salaries));
         return "documents/index";
     }
 
     @GetMapping("/documents/{id}/certificat.pdf")
     public ResponseEntity<byte[]> certificat(@PathVariable Long id) throws Exception {
-        Salarie s = salaries.findById(id).orElseThrow();
+        Salarie s = salarieMlc(id);
         return pdf(jasper.certificatPdf(s), "certificat-" + s.getMatricule() + ".pdf");
     }
 
     @GetMapping("/documents/{id}/contrat.pdf")
     public ResponseEntity<byte[]> contrat(@PathVariable Long id) throws Exception {
-        Salarie s = salaries.findById(id).orElseThrow();
+        Salarie s = salarieMlc(id);
         List<Contrat> cs = contrats.findBySalarieId(id);
         Contrat c = cs.isEmpty() ? null : cs.get(0);
         String type = c == null ? "CDI" : c.getType();
@@ -51,13 +55,18 @@ public class DocumentController {
 
     @GetMapping("/paie/bulletin/{id}.pdf")
     public ResponseEntity<byte[]> bulletin(@PathVariable Long id) throws Exception {
-        Bulletin b = bulletins.findById(id).orElseThrow();
-        Salarie s = salaries.findById(b.getSalarieId()).orElseThrow();
+        Bulletin b = bulletins.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        Salarie s = salarieMlc(b.getSalarieId());
         PaieResult r = new PaieResult(nz(b.getSbt()), nz(b.getPvidSal()), nz(b.getIrpp()), nz(b.getCac()),
                 nz(b.getCfcSal()), nz(b.getRav()), nz(b.getTdl()), nz(b.getTotalRetenues()), nz(b.getNetAPayer()),
                 nz(b.getPvidPat()), nz(b.getAllocFam()), nz(b.getAccident()), nz(b.getCfcPat()), nz(b.getFne()),
                 nz(b.getTotalPatronal()), nz(b.getCoutEmployeur()));
         return pdf(jasper.bulletinPdf(s, r, b.getPeriode()), "bulletin-" + s.getMatricule() + "-" + b.getPeriode() + ".pdf");
+    }
+
+    private Salarie salarieMlc(Long id) {
+        return salaries.findById(id).filter(s -> "MLC".equals(s.getSociete()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
     }
 
     private long nz(Long v) { return v == null ? 0 : v; }

@@ -6,12 +6,18 @@ import cm.mlc.rh.repository.*;
 import cm.mlc.rh.service.AuditService;
 import cm.mlc.rh.service.DepartService;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 
 import java.security.Principal;
 import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
+import java.util.Set;
 
 /** W5 — Départ / licenciement (préavis arrêté 016/MTPS, indemnité Art. 37). */
 @Controller
@@ -30,6 +36,16 @@ public class DepartController {
         this.service = service; this.audit = audit;
     }
 
+    private static final Set<String> MOTIFS = Set.of("Licenciement (motif personnel)",
+            "Licenciement (motif économique)", "Démission", "Fin de CDD", "Licenciement (Faute lourde)");
+
+    private Salarie salarieActif(Long id, String motif) {
+        if (id == null || motif == null || !MOTIFS.contains(motif))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Salarié et motif de départ requis");
+        return salaries.findById(id).filter(s -> "MLC".equals(s.getSociete()) && "Actif".equals(s.getStatut()))
+                .orElseThrow(() -> new AccessDeniedException("Salarié inaccessible"));
+    }
+
     @GetMapping
     public String liste(Model model) {
         model.addAttribute("departs", departs.findAll());
@@ -39,7 +55,7 @@ public class DepartController {
 
     @PostMapping("/calculer")
     public String calculer(@RequestParam Long salarieId, @RequestParam String motif, Model model) {
-        Salarie s = salaries.findById(salarieId).orElseThrow();
+        Salarie s = salarieActif(salarieId, motif);
         model.addAttribute("droits", service.calculer(s, motif));
         model.addAttribute("salarie", s);
         model.addAttribute("motif", motif);
@@ -49,18 +65,29 @@ public class DepartController {
     }
 
     @PostMapping("/valider")
-    @PreAuthorize("hasRole('DRH')")
+    @PreAuthorize("@accountAccess.autorise(authentication, 'DRH')")
+    @Transactional
     public String valider(@RequestParam Long salarieId, @RequestParam String motif,
                           @RequestParam String dateDepart, Principal principal) {
-        Salarie s = salaries.findById(salarieId).orElseThrow();
+        if (principal == null) throw new AccessDeniedException("Compte requis");
+        Salarie s = salarieActif(salarieId, motif);
+        LocalDate date;
+        try {
+            if (dateDepart == null) throw new DateTimeParseException("Date manquante", "", 0);
+            date = LocalDate.parse(dateDepart);
+        } catch (DateTimeParseException ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Date de départ invalide");
+        }
+        if (s.getEmbauche() == null || date.isBefore(s.getEmbauche()))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Date de départ antérieure à l’embauche ou embauche inconnue");
         var dr = service.calculer(s, motif);
         Depart d = new Depart();
-        d.setSalarieId(salarieId); d.setDateDepart(LocalDate.parse(dateDepart));
+        d.setSalarieId(salarieId); d.setDateDepart(date);
         d.setMotif(motif); d.setIndemnite(dr.total());
         departs.save(d);
         s.setStatut("Sorti"); salaries.save(s);
         contrats.findBySalarieId(salarieId).forEach(c -> { c.setStatut("Clôturé"); contrats.save(c); });
-        audit.tracer(principal == null ? "system" : principal.getName(),
+        audit.tracer(principal.getName(),
                 "Départ validé (W5)", motif + " — " + dr.total() + " FCFA", s.getSociete());
         return "redirect:/departs";
     }

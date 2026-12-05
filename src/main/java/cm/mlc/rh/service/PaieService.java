@@ -4,6 +4,12 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.util.function.Supplier;
+import java.time.YearMonth;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
+import java.util.TreeMap;
 
 /**
  * Moteur de paie déterministe (cahier des charges MLC-RH-CDC-001, §5).
@@ -19,13 +25,14 @@ public class PaieService {
      * immédiatement par le moteur, sans recréer le service.
      */
     private final Supplier<Parametres> source;
+    private final ParametreService historique;
 
     /** Constructeur Spring : suit dynamiquement les paramètres en vigueur (M15). */
     @Autowired
-    public PaieService(ParametreService parametres) { this.source = parametres::courant; }
+    public PaieService(ParametreService parametres) { this.source = parametres::courant; this.historique = parametres; }
 
     /** Constructeur de test / autonome : paramètres figés. */
-    public PaieService(Parametres parametres) { this.source = () -> parametres; }
+    public PaieService(Parametres parametres) { this.source = () -> parametres; this.historique = null; }
 
     /** Construit le service avec les paramètres par défaut. */
     public PaieService() { this(Parametres.defaut()); }
@@ -34,7 +41,36 @@ public class PaieService {
 
     public PaieResult calculer(long salaireBase, long primesImposables,
                                long primesNonImposables, long majorationsHS) {
-        Parametres p = source.get();
+        return calculerAvec(source.get(), salaireBase, primesImposables, primesNonImposables, majorationsHS);
+    }
+
+    /** M03 : jeu complet applicable au premier jour du mois, sans repli sur courant(). */
+    public record CalculVersionne(PaieResult resultat, String empreinteM15) {}
+
+    public CalculVersionne calculerPourPeriode(YearMonth periode, long salaireBase,
+                    long primesImposables, long primesNonImposables, long majorationsHS) {
+        if (historique == null) throw new IllegalStateException("Historique M15 requis");
+        if (periode == null || periode.getYear() < 1 || periode.getYear() > 9999)
+            throw new IllegalArgumentException("Période invalide");
+        Parametres p = historique.aLaDate(periode.atDay(1));
+        if (salaireBase < p.smig) throw new IllegalArgumentException("Salaire inférieur au SMIG applicable");
+        if (primesImposables < 0 || primesNonImposables < 0 || majorationsHS < 0)
+            throw new IllegalArgumentException("Composantes négatives");
+        // Limite technique conservatoire : évite tout débordement des sommes de retenues/charges.
+        long brut = Math.addExact(Math.addExact(salaireBase, primesImposables),
+                Math.addExact(primesNonImposables, majorationsHS));
+        if (brut > Long.MAX_VALUE / 32) throw new IllegalArgumentException("Montant hors capacité de calcul");
+        try {
+            String canon = new TreeMap<>(ParametresCodec.encoder(p)).toString();
+            String hash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(canon.getBytes(StandardCharsets.UTF_8)));
+            return new CalculVersionne(calculerAvec(p, salaireBase, primesImposables,
+                    primesNonImposables, majorationsHS), hash);
+        } catch (NoSuchAlgorithmException e) { throw new IllegalStateException(e); }
+    }
+
+    private PaieResult calculerAvec(Parametres p, long salaireBase, long primesImposables,
+                               long primesNonImposables, long majorationsHS) {
         long sbt = salaireBase + primesImposables + majorationsHS;   // salaire brut taxable
 
         // --- Retenues salariales ---
@@ -55,7 +91,7 @@ public class PaieService {
         long cfcPat  = Math.round(p.cfcPat * sbt);
         long fne     = Math.round(p.fne * sbt);
         long totalPatronal = pvidPat + pf + at + cfcPat + fne;
-        long coutEmployeur = sbt + totalPatronal;
+        long coutEmployeur = sbt + primesNonImposables + totalPatronal;
 
         return new PaieResult(sbt, pvidSal, irpp, cac, cfcSal, rav, tdl,
                 totalRetenues, netAPayer, pvidPat, pf, at, cfcPat, fne,

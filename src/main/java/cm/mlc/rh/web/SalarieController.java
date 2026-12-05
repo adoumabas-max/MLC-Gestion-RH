@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.*;
 import java.security.Principal;
 
 @Controller
+@PreAuthorize("@accountAccess.autorise(authentication, 'DRH,PAIE,AUDITEUR')")
 @RequestMapping("/salaries")
 public class SalarieController {
 
@@ -27,19 +28,22 @@ public class SalarieController {
 
     @GetMapping
     public String liste(Model model) {
-        model.addAttribute("salaries", repo.findAll());
+        model.addAttribute("salaries", cm.mlc.rh.security.AccountAccess.salariesMlc(repo));
         return "salaries/list";
     }
 
     @GetMapping("/nouveau")
+    @PreAuthorize("@accountAccess.autorise(authentication, 'DRH,PAIE')")
     public String nouveau(Model model) {
-        model.addAttribute("salarie", new Salarie());
+        Salarie s = new Salarie();
+        s.setSociete("MLC");
+        model.addAttribute("salarie", s);
         model.addAttribute("smig", paie.smig());
         return "salaries/form";
     }
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('DRH','PAIE')")
+    @PreAuthorize("@accountAccess.autorise(authentication, 'DRH,PAIE')")
     public String enregistrer(@Valid @ModelAttribute("salarie") Salarie salarie,
                               BindingResult br, Model model, Principal principal) {
         // Contrôle SMIG bloquant (Art. SMIG)
@@ -47,7 +51,8 @@ public class SalarieController {
             br.rejectValue("salaireBase", "smig", "Salaire inférieur au SMIG (" + paie.smig() + " FCFA).");
         }
         if (br.hasErrors()) { model.addAttribute("smig", paie.smig()); return "salaries/form"; }
-        if (salarie.getSociete() == null) salarie.setSociete("MLC");
+        if (salarie.getId() != null || !"MLC".equals(salarie.getSociete()))
+            throw new org.springframework.security.access.AccessDeniedException("Accès refusé");
         repo.save(salarie);
         audit.tracer(principal == null ? "system" : principal.getName(),
                 "Création/MAJ salarié", salarie.getMatricule(), salarie.getSociete());

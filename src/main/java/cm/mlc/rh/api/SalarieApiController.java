@@ -20,13 +20,13 @@ public class SalarieApiController {
     public SalarieApiController(SalarieRepository repo, PaieService paie) { this.repo = repo; this.paie = paie; }
 
     @GetMapping("/salaries")
-    @PreAuthorize("hasAnyRole('DRH','PAIE','AUDITEUR')")
-    public List<Salarie> liste() { return repo.findAll(); }
+    @PreAuthorize("@accountAccess.autorise(authentication, 'DRH,PAIE,AUDITEUR')")
+    public List<Salarie> liste() { return cm.mlc.rh.security.AccountAccess.salariesMlc(repo); }
 
     @GetMapping("/salaries/{id}/paie")
-    @PreAuthorize("hasAnyRole('DRH','PAIE','AUDITEUR')")
+    @PreAuthorize("@accountAccess.autorise(authentication, 'DRH,PAIE,AUDITEUR')")
     public PaieResult paie(@PathVariable Long id) {
-        var s = repo.findById(id).orElseThrow();
+        var s = repo.findById(id).filter(x -> "MLC".equals(x.getSociete())).orElseThrow();
         return paie.calculer(s.getSalaireBase());
     }
 }

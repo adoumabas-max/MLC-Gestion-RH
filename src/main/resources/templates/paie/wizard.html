@@ -11,13 +11,14 @@
 
     <form class="card" th:action="@{/paie/calculer}" method="post">
       <div class="row">
-        <div><label>Salarié</label>
-          <select name="salarieId">
-            <option th:each="s : ${salaries}" th:value="${s.id}" th:text="${s.matricule} + ' — ' + ${s.nom}"></option>
+        <div><label for="paie-salarie">Salarié</label>
+          <select id="paie-salarie" name="salarieId" required>
+            <option value="">Sélectionner un salarié</option>
+            <option th:each="s : ${salaries}" th:value="${s.id}" th:selected="${salarie != null and s.id == salarie.id}" th:text="${s.matricule} + ' — ' + ${s.nom}"></option>
           </select></div>
-        <div><label>Période (AAAA-MM)</label><input name="periode" placeholder="2026-06"></div>
+        <div><label for="paie-periode">Période (AAAA-MM)</label><input id="paie-periode" name="periode" required pattern="[0-9]{4}-(0[1-9]|1[0-2])" th:value="${periode}" placeholder="2026-06"></div>
       </div>
-      <div style="margin-top:12px"><button class="btn" type="submit">Calculer</button></div>
+      <div style="margin-top:12px"><button class="btn" type="submit">Simuler</button></div>
     </form>
 
     <div class="card" th:if="${r != null}">
@@ -35,6 +36,8 @@
       <form th:action="@{/paie/valider}" method="post" style="margin-top:12px" sec:authorize="hasAnyRole('DRH','PAIE')">
         <input type="hidden" name="salarieId" th:value="${salarie.id}">
         <input type="hidden" name="periode" th:value="${periode}">
+        <input type="hidden" name="simulationId" th:value="${simulationId}">
+        <p>La validation recalcule la paie avec les mêmes composantes et refuse toute différence avec la simulation.</p>
         <button class="btn or" type="submit">Valider &amp; enregistrer le bulletin</button>
       </form>
     </div>

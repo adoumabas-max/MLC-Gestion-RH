@@ -36,10 +36,12 @@ Spring Boot 3 · MySQL 8 · Thymeleaf · Spring Security (session + JWT) · Jasp
    ```sql
    CREATE DATABASE mlc_rh CHARACTER SET utf8mb4;
    CREATE USER 'mlc_rh'@'%' IDENTIFIED BY 'mlc_rh';
-   GRANT ALL ON mlc_rh.* TO 'mlc_rh'@'%';
+   GRANT ALL ON `mlc\_rh`.* TO 'mlc_rh'@'%';
    ```
    Le schéma et les données de démonstration sont créés automatiquement par **Flyway**
    (V1__schema.sql, V2__seed.sql) au premier démarrage.
+   Exemple de démonstration uniquement (MySQL avec `partial_revokes=OFF`).
+   Pour une installation MLC isolée, voir [le contrôle des droits MySQL](docs/architecture-controle-grants-mysql-mlc.md).
 
 2. **Build + tests** (le test d'acceptation de paie DOIT passer)
    ```bash

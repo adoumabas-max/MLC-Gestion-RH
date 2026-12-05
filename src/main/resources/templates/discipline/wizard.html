@@ -8,13 +8,15 @@
   <div class="sub">Demande d'explication → décision → registre (art. 29 CT) — mise à pied ≤ 8 jours</div>
   <form class="card" th:action="@{/discipline}" method="post">
     <div class="row">
-      <div><label>Salarié</label><select name="salarieId">
+      <div><label for="discipline-salarie">Salarié (obligatoire)</label><select id="discipline-salarie" name="salarieId" required>
+        <option value="" selected disabled>Choisir un salarié</option>
         <option th:each="s : ${salaries}" th:value="${s.id}" th:text="${s.matricule} + ' — ' + ${s.nom}"></option></select></div>
-      <div><label>Date des faits</label><input type="date" name="dateFaits"></div>
+      <div><label for="discipline-date">Date des faits (obligatoire)</label><input id="discipline-date" type="date" name="dateFaits" required></div>
     </div>
-    <label>Motif / faits reprochés</label><input name="motif">
-    <label>Réponse du salarié</label><input name="reponse">
-    <label>Sanction</label><select name="sanction">
+    <label for="discipline-motif">Motif / faits reprochés (obligatoire)</label><input id="discipline-motif" name="motif" required pattern=".*\S.*" title="Saisir un motif contenant au moins un caractère autre qu’un espace.">
+    <label for="discipline-reponse">Réponse du salarié</label><input id="discipline-reponse" name="reponse">
+    <label for="discipline-sanction">Sanction (obligatoire)</label><select id="discipline-sanction" name="sanction" required>
+      <option value="" selected disabled>Choisir une sanction</option>
       <option>Avertissement écrit</option><option>Blâme</option><option>Mise à pied (≤ 8 jours)</option><option>Licenciement</option></select>
     <div style="margin-top:12px"><button class="btn or" type="submit">Notifier &amp; enregistrer</button></div>
   </form>

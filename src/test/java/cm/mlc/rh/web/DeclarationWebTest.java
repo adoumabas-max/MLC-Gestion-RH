@@ -2,6 +2,8 @@ package cm.mlc.rh.web;
 
 import cm.mlc.rh.domain.Bulletin;
 import cm.mlc.rh.domain.Salarie;
+import cm.mlc.rh.domain.Utilisateur;
+import cm.mlc.rh.repository.UtilisateurRepository;
 import cm.mlc.rh.repository.BulletinRepository;
 import cm.mlc.rh.repository.SalarieRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -29,9 +31,14 @@ class DeclarationWebTest {
     @Autowired MockMvc mvc;
     @Autowired SalarieRepository salaries;
     @Autowired BulletinRepository bulletins;
+    @Autowired UtilisateurRepository utilisateurs;
 
     @BeforeEach
     void seed() {
+        Utilisateur compte = utilisateurs.findByLogin("user").orElseGet(Utilisateur::new);
+        compte.setLogin("user"); compte.setSociete("MLC"); compte.setRole("DRH");
+        compte.setMotDePasse("non-authentifiable-fixture");
+        utilisateurs.save(compte);
         bulletins.deleteAll();
         salaries.deleteAll();
         Salarie s = new Salarie();

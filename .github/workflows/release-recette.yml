@@ -1,0 +1,100 @@
+name: Recette release MLC (sans stockage)
+on:
+  push:
+    branches: [release/mlc-cameroun]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+jobs:
+  standard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Compilation et tests standards
+        run: mvn -B -ntp clean verify
+      - name: Résumé des tests
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          for path in sorted(glob.glob('target/surefire-reports/TEST-*.xml')):
+              s = ET.parse(path).getroot()
+              print(s.get('name'), {k:s.get(k) for k in ('tests','failures','errors','skipped')})
+          PY
+  mysql:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - test: MysqlCriticalTest
+            schema: mlc_rh_ci
+            user: mlc_ci
+            quality: 'false'
+          - test: MlcMysqlBootRecetteTest
+            schema: mlc_rh_quality_ci
+            user: mlc_quality_ci
+            quality: 'true'
+    name: MySQL - ${{ matrix.test }}
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: fixture_root_only
+          MYSQL_DATABASE: ${{ matrix.schema }}
+          MYSQL_USER: ${{ matrix.user }}
+          MYSQL_PASSWORD: fixture_database_only
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost --silent"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Identifier la fixture jetable
+        env:
+          MYSQL_CONTAINER: ${{ job.services.mysql.id }}
+        run: |
+          set -euo pipefail
+          uuid="$(docker exec -e MYSQL_PWD=fixture_root_only "$MYSQL_CONTAINER" mysql -uroot -N -B -e 'SELECT @@server_uuid')"
+          test -n "$uuid"
+          printf 'MLC_QUALITY_MYSQL_UUID=%s\n' "$uuid" >> "$GITHUB_ENV"
+          jwt="$(openssl rand -hex 32)"
+          echo "::add-mask::$jwt"
+          printf 'JWT_SECRET=%s\n' "$jwt" >> "$GITHUB_ENV"
+      - name: Exécuter la recette obligatoire
+        env:
+          CI_MYSQL_URL: jdbc:mysql://127.0.0.1:3306/mlc_rh_ci?allowPublicKeyRetrieval=true&useSSL=false&serverTimezone=UTC
+          CI_MYSQL_USER: mlc_ci
+          CI_MYSQL_PASSWORD: fixture_database_only
+          DB_PASSWORD: fixture_database_only
+          MLC_QUALITY_MYSQL: ${{ matrix.quality }}
+          TEST_CLASS: ${{ matrix.test }}
+        run: mvn -B -ntp "-Dtest=$TEST_CLASS" test
+      - name: Vérifier que le test obligatoire a été exécuté
+        if: always()
+        env:
+          TEST_CLASS: ${{ matrix.test }}
+        run: |
+          python3 - <<'PY'
+          import glob, os, xml.etree.ElementTree as ET
+          files = glob.glob('target/surefire-reports/TEST-*.' + os.environ['TEST_CLASS'] + '.xml')
+          assert len(files) == 1, 'Rapport obligatoire absent ou dupliqué'
+          root = ET.parse(files[0]).getroot()
+          result = {k:int(root.get(k, '0')) for k in ('tests','failures','errors','skipped')}
+          print(root.get('name'), result)
+          assert result['tests'] > 0 and not any(result[k] for k in ('failures','errors','skipped')), 'Recette obligatoire non validée'
+          PY

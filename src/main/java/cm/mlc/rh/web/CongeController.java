@@ -5,11 +5,18 @@ import cm.mlc.rh.repository.*;
 import cm.mlc.rh.service.AuditService;
 import cm.mlc.rh.service.CongeService;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 
 import java.security.Principal;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
+import java.util.Set;
 
 /** W3 — Congés (Art. 89 acquisition 1,5 j/mois ; Art. 84 maternité 14 semaines). */
 @Controller
@@ -38,15 +45,30 @@ public class CongeController {
     @ResponseBody
     public int solde(@RequestParam Long salarieId) { return service.solde(salarieId); }
 
+    private static final Set<String> TYPES = Set.of("Congé annuel", "Maternité (14 sem.)", "Absence exceptionnelle");
+
     @PostMapping
-    @PreAuthorize("hasAnyRole('DRH','MANAGER')")
+    @PreAuthorize("@accountAccess.autorise(authentication, 'DRH,MANAGER')")
+    @Transactional
     public String valider(@RequestParam Long salarieId, @RequestParam String type,
                           @RequestParam String debut, @RequestParam int jours, Principal principal) {
+        if (principal == null) throw new AccessDeniedException("Compte requis");
+        if (salarieId == null || type == null || !TYPES.contains(type) || jours <= 0)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Salarié, type et durée positive requis");
+        if (salaries.findById(salarieId).filter(s -> "MLC".equals(s.getSociete()) && "Actif".equals(s.getStatut())).isEmpty())
+            throw new AccessDeniedException("Salarié inaccessible");
+        LocalDate date;
+        try {
+            if (debut == null) throw new DateTimeParseException("Date manquante", "", 0);
+            date = LocalDate.parse(debut);
+        } catch (DateTimeParseException ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Date de début invalide");
+        }
         Conge c = new Conge();
         c.setSalarieId(salarieId); c.setType(type);
-        c.setDebut(java.time.LocalDate.parse(debut)); c.setJours(jours); c.setStatut("Validé");
+        c.setDebut(date); c.setJours(jours); c.setStatut("Validé");
         conges.save(c);
-        audit.tracer(principal == null ? "system" : principal.getName(),
+        audit.tracer(principal.getName(),
                 "Congé validé (W3)", type + " — " + jours + " j", "MLC");
         return "redirect:/conges";
     }

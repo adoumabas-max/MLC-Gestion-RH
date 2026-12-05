@@ -1,6 +1,7 @@
 package cm.mlc.rh.config;
 
 import cm.mlc.rh.security.JwtAuthFilter;
+import cm.mlc.rh.security.AccountAccess;
 import cm.mlc.rh.security.JwtTokenProvider;
 import org.springframework.context.annotation.*;
 import org.springframework.core.annotation.Order;
@@ -25,7 +26,7 @@ public class SecurityConfig {
     PasswordEncoder passwordEncoder() { return new BCryptPasswordEncoder(); }
 
     @Bean @Order(1)
-    SecurityFilterChain apiChain(HttpSecurity http, JwtTokenProvider provider) throws Exception {
+    SecurityFilterChain apiChain(HttpSecurity http, JwtTokenProvider provider, AccountAccess access) throws Exception {
         http.securityMatcher("/api/**")
             .csrf(c -> c.disable())
             .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -35,7 +36,7 @@ public class SecurityConfig {
             // API sans état : une requête non authentifiée doit renvoyer 401 (et non 403 par défaut).
             .exceptionHandling(e -> e.authenticationEntryPoint(
                 (req, res, ex) -> res.sendError(jakarta.servlet.http.HttpServletResponse.SC_UNAUTHORIZED)))
-            .addFilterBefore(new JwtAuthFilter(provider), UsernamePasswordAuthenticationFilter.class);
+            .addFilterBefore(new JwtAuthFilter(provider, access), UsernamePasswordAuthenticationFilter.class);
         return http.build();
     }
 

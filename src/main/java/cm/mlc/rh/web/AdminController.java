@@ -5,6 +5,7 @@ import cm.mlc.rh.service.ParametreService;
 import cm.mlc.rh.service.PaieResult;
 import cm.mlc.rh.service.PaieService;
 import org.springframework.stereotype.Controller;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 
@@ -20,8 +21,10 @@ public class AdminController {
     }
 
     @GetMapping("/admin")
+    @PreAuthorize("@accountAccess.autorise(authentication, 'DRH,AUDITEUR')")
     public String admin(Model model) {
-        model.addAttribute("journal", audit.findTop60ByOrderByHorodatageDesc());
+        model.addAttribute("journal", audit.findTop60BySocieteOrderByHorodatageDesc("MLC").stream()
+                .filter(a -> "MLC".equals(a.getSociete())).toList());
         return "admin/index";
     }
 

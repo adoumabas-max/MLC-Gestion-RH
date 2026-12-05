@@ -19,7 +19,11 @@ import java.util.List;
 public class JwtAuthFilter extends OncePerRequestFilter {
 
     private final JwtTokenProvider provider;
-    public JwtAuthFilter(JwtTokenProvider provider) { this.provider = provider; }
+    private final AccountAccess access;
+    public JwtAuthFilter(JwtTokenProvider provider, AccountAccess access) {
+        this.provider = provider;
+        this.access = access;
+    }
 
     @Override
     protected void doFilterInternal(@NonNull HttpServletRequest req, @NonNull HttpServletResponse res,
@@ -32,7 +36,10 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                 String role = (String) jws.getPayload().get("role");
                 var auth = new UsernamePasswordAuthenticationToken(
                         login, null, List.of(new SimpleGrantedAuthority("ROLE_" + role)));
-                SecurityContextHolder.getContext().setAuthentication(auth);
+                if (access.autorise(auth, role))
+                    SecurityContextHolder.getContext().setAuthentication(auth);
+                else
+                    SecurityContextHolder.clearContext();
             } catch (Exception ignored) {
                 SecurityContextHolder.clearContext();
             }

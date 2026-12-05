@@ -29,7 +29,7 @@ public class AuthController {
 
     @PostMapping("/login")
     public ResponseEntity<?> login(@Valid @RequestBody LoginRequest req) {
-        var u = repo.findByLogin(req.login()).orElse(null);
+        var u = repo.findByLogin(req.login()).filter(x -> "MLC".equals(x.getSociete())).orElse(null);
         if (u == null || !encoder.matches(req.motDePasse(), u.getMotDePasse())) {
             return ResponseEntity.status(401).body(Map.of("erreur", "Identifiants invalides"));
         }

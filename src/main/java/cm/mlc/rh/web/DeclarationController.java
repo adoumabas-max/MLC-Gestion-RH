@@ -7,6 +7,8 @@ import cm.mlc.rh.repository.BulletinRepository;
 import cm.mlc.rh.repository.SalarieRepository;
 import org.springframework.http.*;
 import org.springframework.stereotype.Controller;
+import org.springframework.security.access.prepost.PreAuthorize;
+import cm.mlc.rh.security.AccountAccess;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -17,6 +19,7 @@ import java.util.stream.Collectors;
 
 /** M07 CNPS/DIPE et M08 Fiscal/DSF — agrégations sur les bulletins + éditions PDF. */
 @Controller
+@PreAuthorize("@accountAccess.autorise(authentication, 'DRH,PAIE,AUDITEUR')")
 public class DeclarationController {
 
     private final BulletinRepository bulletins;
@@ -95,7 +98,7 @@ public class DeclarationController {
 
     @GetMapping("/dipe")
     public String dipe(@RequestParam(required = false) String periode, Model model) {
-        var tous = bulletins.findAll();
+        var tous = AccountAccess.bulletinsMlc(bulletins, salaries);
         Map<String, long[]> parPeriode = new TreeMap<>(Comparator.reverseOrder());
         for (Bulletin b : tous) {
             long[] t = parPeriode.computeIfAbsent(b.getPeriode(), k -> new long[4]);
@@ -121,7 +124,7 @@ public class DeclarationController {
 
     @GetMapping("/dsf")
     public String dsf(@RequestParam(required = false) String annee, Model model) {
-        var tous = bulletins.findAll();
+        var tous = AccountAccess.bulletinsMlc(bulletins, salaries);
         List<String> annees = anneesDisponibles(tous);
         String an = (annee != null && !annee.isBlank()) ? annee
                   : (annees.isEmpty() ? String.valueOf(java.time.Year.now().getValue()) : annees.get(0));
@@ -144,7 +147,7 @@ public class DeclarationController {
 
     @GetMapping("/dipe/{periode}.pdf")
     public ResponseEntity<byte[]> dipePdf(@PathVariable String periode) throws Exception {
-        var tous = bulletins.findAll();
+        var tous = AccountAccess.bulletinsMlc(bulletins, salaries);
         List<DipeLigne> lignes = calculDipe(periode, tous);
         Collection<Map<String, ?>> rows = lignes.stream().map(l -> Map.<String, Object>of(
                 "matricule", l.matricule(), "matCnps", l.matCnps(), "nom", l.nom(),
@@ -161,7 +164,7 @@ public class DeclarationController {
 
     @GetMapping("/dsf/{annee}.pdf")
     public ResponseEntity<byte[]> dsfPdf(@PathVariable String annee) throws Exception {
-        var tous = bulletins.findAll();
+        var tous = AccountAccess.bulletinsMlc(bulletins, salaries);
         List<DsfLigne> lignes = calculDsf(annee, tous);
         Collection<Map<String, ?>> rows = lignes.stream().map(l -> Map.<String, Object>of(
                 "matricule", l.matricule(), "nom", l.nom(), "brut", l.brut(), "irpp", l.irpp(),
