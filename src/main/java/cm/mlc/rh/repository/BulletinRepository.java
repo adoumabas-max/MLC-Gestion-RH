@@ -7,4 +7,5 @@ import java.util.Collection;
 public interface BulletinRepository extends JpaRepository<Bulletin, Long> {
     List<Bulletin> findBySalarieIdOrderByPeriodeDesc(Long salarieId);
     List<Bulletin> findBySalarieIdIn(Collection<Long> ids);
+    long countBySalarieIdIn(List<Long> ids);
 }

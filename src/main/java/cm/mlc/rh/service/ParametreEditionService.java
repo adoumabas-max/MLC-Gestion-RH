@@ -1,6 +1,7 @@
 package cm.mlc.rh.service;
 
 import cm.mlc.rh.domain.Parametre;
+import cm.mlc.rh.security.AccountAccess;
 import cm.mlc.rh.repository.ParametreRepository;
 import cm.mlc.rh.repository.UtilisateurRepository;
 import org.springframework.security.access.AccessDeniedException;
@@ -28,9 +29,9 @@ public class ParametreEditionService {
     @Transactional
     public void ajouterVersion(Parametres p, LocalDate date, String referenceValidation) {
         var auth = SecurityContextHolder.getContext().getAuthentication();
-        if (auth == null || !auth.isAuthenticated() || auth.getAuthorities().stream()
+        if (auth == null || !auth.isAuthenticated() || AccountAccess.compteDemo(auth.getName()) || auth.getAuthorities().stream()
                 .noneMatch(a -> "ROLE_DRH".equals(a.getAuthority()))
-                || users.findByLogin(auth.getName()).filter(u -> "MLC".equals(u.getSociete())
+                || users.findByLogin(auth.getName()).filter(u -> "MLC".equals(u.getSociete()) && !AccountAccess.compteDemo(u.getLogin())
                         && "DRH".equals(u.getRole())).isEmpty()) {
             throw new AccessDeniedException("Accès M15 refusé");
         }

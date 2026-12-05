@@ -2,6 +2,7 @@ package cm.mlc.rh.api;
 
 import cm.mlc.rh.repository.UtilisateurRepository;
 import cm.mlc.rh.security.JwtTokenProvider;
+import cm.mlc.rh.security.AccountAccess;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import org.springframework.http.ResponseEntity;
@@ -29,7 +30,8 @@ public class AuthController {
 
     @PostMapping("/login")
     public ResponseEntity<?> login(@Valid @RequestBody LoginRequest req) {
-        var u = repo.findByLogin(req.login()).filter(x -> "MLC".equals(x.getSociete())).orElse(null);
+        var u = AccountAccess.compteDemo(req.login()) ? null : repo.findByLogin(req.login())
+                .filter(x -> "MLC".equals(x.getSociete()) && !AccountAccess.compteDemo(x.getLogin())).orElse(null);
         if (u == null || !encoder.matches(req.motDePasse(), u.getMotDePasse())) {
             return ResponseEntity.status(401).body(Map.of("erreur", "Identifiants invalides"));
         }

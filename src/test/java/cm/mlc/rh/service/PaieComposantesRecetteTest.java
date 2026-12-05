@@ -39,4 +39,13 @@ class PaieComposantesRecetteTest {
         assertEquals(10_000, dessus.pvidSal());
         assertEquals(20_000, dessus.pvidPat());
     }
+    @Test void plafondPrestationsFamilialesSansPlafonnerAccidents() {
+        var p = Parametres.defaut();
+        var moteur = new PaieService(p);
+        assertEquals(52_500L, moteur.calculer(750_000).allocFam());
+        assertEquals(52_500L, moteur.calculer(1_000_000).allocFam());
+        assertEquals(25_000L, moteur.calculer(1_000_000).accident());
+        p.plafondCnps = 600_000L;
+        assertEquals(42_000L, moteur.calculer(900_000).allocFam());
+    }
 }

@@ -106,6 +106,7 @@ class MlcMysqlBootRecetteTest {
             tx.executeWithoutResult(status -> audit.tracer(
                     "quality-fixture", marker + "-commit", "Fictif", "MLC"));
             assertEquals(1L, compter(jdbc, marker + "-commit"));
+            verifierCongesDistincts(ctx, tx);
             m15 = MlcM15MysqlRecette.exercer(ctx, marker);
         }
 
@@ -176,5 +177,39 @@ class MlcMysqlBootRecetteTest {
     private static long compter(JdbcTemplate jdbc, String action) {
         return jdbc.queryForObject("SELECT COUNT(*) FROM audit WHERE societe='MLC' AND action=?",
                 Long.class, action);
+    }
+    /** Contrôle réel des requêtes JPA de congés et du verrou salarié dans une fixture jetable. */
+    private static void verifierCongesDistincts(ConfigurableApplicationContext ctx, TransactionTemplate tx) {
+        var salaries = ctx.getBean(cm.mlc.rh.repository.SalarieRepository.class);
+        var conges = ctx.getBean(cm.mlc.rh.repository.CongeRepository.class);
+        var service = ctx.getBean(cm.mlc.rh.service.CongeService.class);
+        tx.executeWithoutResult(status -> {
+            var salarie = new cm.mlc.rh.domain.Salarie();
+            salarie.setSociete("MLC");
+            salarie.setMatricule("CI-" + UUID.randomUUID().toString().substring(0, 12));
+            salarie.setNom("Fixture conges");
+            salarie.setSalaireBase(350_000L);
+            salarie.setEmbauche(java.time.LocalDate.now().withDayOfMonth(1).minusMonths(12));
+            salaries.saveAndFlush(salarie);
+            Long id = salarie.getId();
+            assertEquals(id, salaries.verrouillerParId(id).orElseThrow().getId());
+            for (var scenario : java.util.Map.of("Congé annuel", 5, "Maternité (14 sem.)", 98,
+                    "Absence exceptionnelle", 2).entrySet()) {
+                var c = new cm.mlc.rh.domain.Conge();
+                c.setSalarieId(id); c.setType(scenario.getKey()); c.setJours(scenario.getValue());
+                c.setDebut(java.time.LocalDate.now()); c.setStatut("Validé");
+                conges.save(c);
+            }
+            conges.flush();
+            assertEquals(5, conges.sommeCongesAnnuelsValides(id));
+            assertEquals(13, service.solde(id));
+            assertEquals(3, conges.findBySalarieIdIn(java.util.List.of(id)).size());
+            var invalide = new cm.mlc.rh.domain.Conge();
+            invalide.setSalarieId(id); invalide.setType("Congé annuel");
+            invalide.setJours(-1); invalide.setDebut(java.time.LocalDate.now());
+            invalide.setStatut("Validé"); conges.saveAndFlush(invalide);
+            assertThrows(IllegalStateException.class, () -> service.solde(id));
+            status.setRollbackOnly();
+        });
     }
 }

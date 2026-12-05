@@ -3,6 +3,8 @@
 # ne sont pas fournies (pas de repli sur des valeurs en clair).
 spring:
   datasource:
+    url: ${DB_URL}
+    username: ${DB_USER}
     password: ${DB_PASSWORD}
   jpa:
     properties:

@@ -1,6 +1,7 @@
 package cm.mlc.rh.web;
 
 import cm.mlc.rh.domain.Conge;
+import cm.mlc.rh.security.AccountAccess;
 import cm.mlc.rh.repository.*;
 import cm.mlc.rh.service.AuditService;
 import cm.mlc.rh.service.CongeService;
@@ -20,6 +21,7 @@ import java.util.Set;
 
 /** W3 — Congés (Art. 89 acquisition 1,5 j/mois ; Art. 84 maternité 14 semaines). */
 @Controller
+@PreAuthorize("@accountAccess.autorise(authentication, 'DRH,MANAGER,AUDITEUR')")
 @RequestMapping("/conges")
 public class CongeController {
 
@@ -35,15 +37,20 @@ public class CongeController {
 
     @GetMapping
     public String liste(Model model) {
-        model.addAttribute("conges", conges.findAll());
-        model.addAttribute("salaries", salaries.findBySocieteAndStatut("MLC", "Actif"));
+        var ids = AccountAccess.idsMlc(salaries);
+        model.addAttribute("conges", ids.isEmpty() ? java.util.List.of() : conges.findBySalarieIdIn(ids));
+        model.addAttribute("salaries", AccountAccess.salariesMlc(salaries).stream().filter(s -> "Actif".equals(s.getStatut())).toList());
         model.addAttribute("solde", null);
         return "conges/wizard";
     }
 
     @GetMapping("/solde")
     @ResponseBody
-    public int solde(@RequestParam Long salarieId) { return service.solde(salarieId); }
+    public int solde(@RequestParam Long salarieId) {
+        if (salaries.findById(salarieId).filter(s -> "MLC".equals(s.getSociete())).isEmpty())
+            throw new AccessDeniedException("Salarié inaccessible");
+        return service.solde(salarieId);
+    }
 
     private static final Set<String> TYPES = Set.of("Congé annuel", "Maternité (14 sem.)", "Absence exceptionnelle");
 
@@ -55,7 +62,7 @@ public class CongeController {
         if (principal == null) throw new AccessDeniedException("Compte requis");
         if (salarieId == null || type == null || !TYPES.contains(type) || jours <= 0)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Salarié, type et durée positive requis");
-        if (salaries.findById(salarieId).filter(s -> "MLC".equals(s.getSociete()) && "Actif".equals(s.getStatut())).isEmpty())
+        if (salaries.verrouillerParId(salarieId).filter(s -> "MLC".equals(s.getSociete()) && "Actif".equals(s.getStatut())).isEmpty())
             throw new AccessDeniedException("Salarié inaccessible");
         LocalDate date;
         try {
@@ -64,6 +71,10 @@ public class CongeController {
         } catch (DateTimeParseException ex) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Date de début invalide");
         }
+        // Refus conservatoire des congés annuels anticipés, en attente du visa RH.
+        // Le verrou du salarié sérialise les demandes concurrentes.
+        if ("Congé annuel".equals(type) && jours > service.solde(salarieId))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Solde de congés annuels insuffisant");
         Conge c = new Conge();
         c.setSalarieId(salarieId); c.setType(type);
         c.setDebut(date); c.setJours(jours); c.setStatut("Validé");

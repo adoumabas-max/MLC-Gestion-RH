@@ -25,7 +25,9 @@ public class CongeService {
         if (s == null || s.getEmbauche() == null) return 0;
         long mois = ChronoUnit.MONTHS.between(s.getEmbauche(), LocalDate.now());
         int acquis = (int) Math.floor(mois * 1.5);            // Art. 89 CT
-        int pris = conges.sommeJours(salarieId, "Validé");    // somme déléguée à la BD
+        if (conges.compterCongesAnnuelsInvalides(salarieId) > 0)
+            throw new IllegalStateException("Congés annuels historiques invalides : contrôle RH requis");
+        int pris = conges.sommeCongesAnnuelsValides(salarieId);
         if (pris < 0) throw new IllegalStateException("Total de congés validés négatif : contrôle RH requis");
         return Math.max(0, acquis - pris);
     }

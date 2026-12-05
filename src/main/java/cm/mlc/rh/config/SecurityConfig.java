@@ -6,6 +6,7 @@ import cm.mlc.rh.security.JwtTokenProvider;
 import org.springframework.context.annotation.*;
 import org.springframework.core.annotation.Order;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
+import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -41,10 +42,11 @@ public class SecurityConfig {
     }
 
     @Bean @Order(2)
-    SecurityFilterChain webChain(HttpSecurity http) throws Exception {
+    SecurityFilterChain webChain(HttpSecurity http, AccountAccess access) throws Exception {
         http.authorizeHttpRequests(a -> a
                 .requestMatchers("/login", "/css/**", "/static/**", "/favicon.ico").permitAll()
-                .anyRequest().authenticated())
+                .anyRequest().access((authentication, context) -> new AuthorizationDecision(
+                        access.sessionValide(authentication.get()))))
             .formLogin(f -> f.loginPage("/login").defaultSuccessUrl("/", true).permitAll())
             .logout(l -> l.logoutSuccessUrl("/login?deconnecte").permitAll())
             // En-têtes de sécurité (défense en profondeur) : anti-clickjacking,

@@ -1,6 +1,7 @@
 package cm.mlc.rh.web;
 
 import cm.mlc.rh.domain.Discipline;
+import cm.mlc.rh.security.AccountAccess;
 import cm.mlc.rh.repository.*;
 import cm.mlc.rh.service.AuditService;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -19,6 +20,7 @@ import java.util.Set;
 
 /** W4 — Discipline (Art. 29 CT : règlement intérieur ; mise à pied ≤ 8 jours). */
 @Controller
+@PreAuthorize("@accountAccess.autorise(authentication, 'DRH,MANAGER,AUDITEUR')")
 @RequestMapping("/discipline")
 public class DisciplineController {
 
@@ -32,8 +34,9 @@ public class DisciplineController {
 
     @GetMapping
     public String liste(Model model) {
-        model.addAttribute("disciplines", disciplines.findAll());
-        model.addAttribute("salaries", salaries.findBySocieteAndStatut("MLC", "Actif"));
+        var ids = AccountAccess.idsMlc(salaries);
+        model.addAttribute("disciplines", ids.isEmpty() ? java.util.List.of() : disciplines.findBySalarieIdIn(ids));
+        model.addAttribute("salaries", AccountAccess.salariesMlc(salaries).stream().filter(s -> "Actif".equals(s.getStatut())).toList());
         return "discipline/wizard";
     }
 

@@ -13,8 +13,9 @@ public class CustomUserDetailsService implements UserDetailsService {
 
     @Override
     public UserDetails loadUserByUsername(String login) throws UsernameNotFoundException {
-        var u = repo.findByLogin(login).filter(x -> "MLC".equals(x.getSociete()))
-                .orElseThrow(() -> new UsernameNotFoundException("Utilisateur inconnu : " + login));
+        if (AccountAccess.compteDemo(login)) throw new UsernameNotFoundException("Utilisateur inconnu");
+        var u = repo.findByLogin(login).filter(x -> "MLC".equals(x.getSociete()) && !AccountAccess.compteDemo(x.getLogin()))
+                .orElseThrow(() -> new UsernameNotFoundException("Utilisateur inconnu"));
         return User.withUsername(u.getLogin())
                 .password(u.getMotDePasse())
                 .authorities(List.of(new SimpleGrantedAuthority("ROLE_" + u.getRole())))

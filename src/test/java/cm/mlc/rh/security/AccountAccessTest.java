@@ -58,4 +58,15 @@ class AccountAccessTest {
         assertTrue(AccountAccess.bulletinsMlc(bulletins,salaries).isEmpty());
         verifyNoMoreInteractions(bulletins);
     }
+    @Test void comptesDemoSontToujoursRefuses() {
+        var comptes = mock(UtilisateurRepository.class);
+        var access = new AccountAccess(comptes);
+        for (String login : java.util.List.of("drh", "PAIE", "audit")) {
+            var auth = new UsernamePasswordAuthenticationToken(login, null,
+                    java.util.List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_DRH")));
+            assertFalse(access.autorise(auth, "DRH,PAIE,AUDITEUR"));
+        }
+        verifyNoInteractions(comptes);
+        assertFalse(AccountAccess.compteDemo("fixture-nominative"));
+    }
 }

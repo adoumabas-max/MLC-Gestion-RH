@@ -1,5 +1,7 @@
 # MLC-Gestion-RH — application RH de Mercure Logistics
 
+> **Recette MLC Cameroun :** les comptes génériques de démonstration sont réservés et refusés à la connexion. Provisionner un compte nominatif approuvé avant toute utilisation. Les variables `DB_PASSWORD` et `JWT_SECRET` sont obligatoires hors des tests H2 isolés ; le profil `prod` exige aussi `DB_URL` et `DB_USER`. Fournir les valeurs par un mécanisme protégé, jamais dans Git. Ne pas utiliser les anciennes commandes de démonstration pour une installation réelle. Le plafonnement des prestations familiales suit désormais le plafond CNPS configuré, sans changement de taux ; visa Finance et DRH requis avant exploitation. Les congés annuels anticipés sont provisoirement refusés, et les départs à une date différente du jour restent bloqués jusqu'à validation d'un calcul daté.
+
 Mercure Logistics SARL — Transit & Logistique, Douala.
 Conforme ISO 9001:2015 et au Code du travail camerounais (Loi n° 92/007), cahier des
 charges **MLC-RH-CDC-001 v1.0**.
@@ -35,7 +37,7 @@ Spring Boot 3 · MySQL 8 · Thymeleaf · Spring Security (session + JWT) · Jasp
 1. **Base de données**
    ```sql
    CREATE DATABASE mlc_rh CHARACTER SET utf8mb4;
-   CREATE USER 'mlc_rh'@'%' IDENTIFIED BY 'mlc_rh';
+   CREATE USER 'mlc_rh'@'%' IDENTIFIED BY 'SECRET_FOURNI_HORS_GIT';
    GRANT ALL ON `mlc\_rh`.* TO 'mlc_rh'@'%';
    ```
    Le schéma et les données de démonstration sont créés automatiquement par **Flyway**
@@ -54,13 +56,13 @@ Spring Boot 3 · MySQL 8 · Thymeleaf · Spring Security (session + JWT) · Jasp
    ```bash
    java -jar target/mlc-gestion-rh-1.0.0.jar      # ou : mvn spring-boot:run
    ```
-   Ouvrir http://localhost:8080 — comptes : **drh/drh123**, paie/paie123, audit/audit123.
+   Ouvrir http://localhost:8080 — utiliser un compte nominatif provisionné et approuvé.
 
 ## API REST (JWT)
 ```bash
 # 1) Obtenir un jeton
 curl -X POST http://localhost:8080/api/v1/auth/login \
-  -H "Content-Type: application/json" -d '{"login":"drh","motDePasse":"drh123"}'
+  -H "Content-Type: application/json" -d '{"login":"COMPTE_NOMINATIF","motDePasse":"SECRET_FOURNI_HORS_GIT"}'
 # 2) Appeler une ressource protégée
 curl http://localhost:8080/api/v1/salaries -H "Authorization: Bearer <TOKEN>"
 ```

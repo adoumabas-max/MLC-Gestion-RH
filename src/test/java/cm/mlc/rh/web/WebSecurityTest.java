@@ -1,6 +1,10 @@
 package cm.mlc.rh.web;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.BeforeEach;
+import cm.mlc.rh.domain.Utilisateur;
+import cm.mlc.rh.repository.UtilisateurRepository;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -19,6 +23,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class WebSecurityTest {
 
     @Autowired MockMvc mvc;
+    @Autowired UtilisateurRepository utilisateurs;
+    @Autowired PasswordEncoder encoder;
+
+    @BeforeEach void compteFixture() {
+        var u = utilisateurs.findByLogin("fixture-web").orElseGet(Utilisateur::new);
+        u.setLogin("fixture-web"); u.setSociete("MLC"); u.setRole("DRH");
+        u.setMotDePasse(encoder.encode("fixture-web-only")); utilisateurs.saveAndFlush(u);
+    }
 
     @Test
     void dashboard_nonAuthentifie_redirigeVersLogin() throws Exception {
@@ -28,7 +40,7 @@ class WebSecurityTest {
     }
 
     @Test
-    @WithMockUser(roles = "DRH")
+    @WithMockUser(username = "fixture-web", roles = "DRH")
     void dashboard_authentifie_afficheLaVue() throws Exception {
         mvc.perform(get("/"))
                 .andExpect(status().isOk())
@@ -37,7 +49,7 @@ class WebSecurityTest {
     }
 
     @Test
-    @WithMockUser(roles = "DRH")
+    @WithMockUser(username = "fixture-web", roles = "DRH")
     void enTetesDeSecurite_sontPresents() throws Exception {
         // HSTS n'est émis que sur requête HTTPS (request.isSecure()).
         mvc.perform(get("/").secure(true))
@@ -50,5 +62,20 @@ class WebSecurityTest {
     void pageLogin_estPublique() throws Exception {
         mvc.perform(get("/login"))
                 .andExpect(status().isOk());
+    }
+    @Test
+    @WithMockUser(username = "fixture-web", roles = "DRH")
+    void session_horsMlc_estRefusee() throws Exception {
+        var u = utilisateurs.findByLogin("fixture-web").orElseThrow();
+        u.setSociete("AUTRE"); utilisateurs.saveAndFlush(u);
+        mvc.perform(get("/")).andExpect(status().isForbidden());
+    }
+
+    @Test
+    @WithMockUser(username = "fixture-web", roles = "DRH")
+    void session_roleRevoque_estRefusee() throws Exception {
+        var u = utilisateurs.findByLogin("fixture-web").orElseThrow();
+        u.setRole("PAIE"); utilisateurs.saveAndFlush(u);
+        mvc.perform(get("/")).andExpect(status().isForbidden());
     }
 }

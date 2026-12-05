@@ -22,13 +22,13 @@ class CongeServiceRecetteTest {
         Salarie salarie = mock(Salarie.class);
         when(salarie.getEmbauche()).thenReturn(LocalDate.now().withDayOfMonth(1).minusMonths(12));
         when(salaries.findById(ID)).thenReturn(Optional.of(salarie));
-        when(conges.sommeJours(ID, "Validé")).thenReturn(joursValides);
+        when(conges.sommeCongesAnnuelsValides(ID)).thenReturn(joursValides);
     }
 
     @Test void douzeMoisSansConge() {
         fixture(0);
         assertEquals(18, service.solde(ID));
-        verify(conges).sommeJours(ID, "Validé");
+        verify(conges).sommeCongesAnnuelsValides(ID);
     }
 
     @Test void joursValidesDeduits() {

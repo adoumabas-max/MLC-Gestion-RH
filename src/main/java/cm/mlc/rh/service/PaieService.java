@@ -86,7 +86,7 @@ public class PaieService {
 
         // --- Charges patronales ---
         long pvidPat = Math.round(p.pvidPat * Math.min(sbt, p.plafondCnps));
-        long pf      = Math.round(p.allocFam * sbt);
+        long pf      = Math.round(p.allocFam * Math.min(sbt, p.plafondCnps)); // Plafond prestations familiales, art. 4 du décret 2016/072 ; taux inchangé.
         long at      = Math.round(p.accidentTravail * sbt);
         long cfcPat  = Math.round(p.cfcPat * sbt);
         long fne     = Math.round(p.fne * sbt);

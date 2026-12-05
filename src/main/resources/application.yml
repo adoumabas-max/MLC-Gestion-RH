@@ -4,7 +4,7 @@ spring:
   datasource:
     url: jdbc:mysql://localhost:3306/mlc_rh?useUnicode=true&characterEncoding=utf8mb4&serverTimezone=Africa/Douala&allowPublicKeyRetrieval=true&useSSL=false
     username: mlc_rh
-    password: ${DB_PASSWORD:mlc_rh}
+    password: ${DB_PASSWORD}
   jpa:
     hibernate:
       ddl-auto: validate          # le schéma est géré par Flyway ; 'update' en dev initial
@@ -22,7 +22,7 @@ server:
 
 app:
   jwt:
-    secret: ${JWT_SECRET:mlc-rh-secret-douala-bangui-ndjamena-2026-cle}
+    secret: ${JWT_SECRET}
     expiration-min: 120
 
 logging:

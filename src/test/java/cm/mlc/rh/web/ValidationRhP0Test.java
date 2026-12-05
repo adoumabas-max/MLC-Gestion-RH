@@ -26,7 +26,8 @@ class ValidationRhP0Test {
     private final ContratRepository contrats = mock(ContratRepository.class);
     private final AuditService audit = mock(AuditService.class);
     private final DepartService departService = mock(DepartService.class);
-    private final CongeController conge = new CongeController(conges, salaries, mock(CongeService.class), audit);
+    private final CongeService congeService = mock(CongeService.class);
+    private final CongeController conge = new CongeController(conges, salaries, congeService, audit);
     private final DisciplineController discipline = new DisciplineController(disciplines, salaries, audit);
     private final DepartController depart = new DepartController(departs, salaries, contrats, departService, audit);
     private final Principal acteur = () -> "fixture-rh";
@@ -35,6 +36,7 @@ class ValidationRhP0Test {
         Salarie s = new Salarie(); s.setSociete(societe); s.setStatut(statut);
         s.setEmbauche(LocalDate.of(2020, 1, 1));
         when(salaries.findById(1L)).thenReturn(Optional.of(s));
+        when(salaries.verrouillerParId(1L)).thenReturn(Optional.of(s));
     }
 
     @Test void congesNegatifsOuNulsRefusesAvantEcriture() {
@@ -74,5 +76,30 @@ class ValidationRhP0Test {
         assertNotNull(DepartController.class.getMethod("valider", Long.class, String.class, String.class, Principal.class).getAnnotation(Transactional.class));
         assertNotNull(CongeController.class.getMethod("valider", Long.class, String.class, String.class, int.class, Principal.class).getAnnotation(Transactional.class));
         assertNotNull(DisciplineController.class.getMethod("enregistrer", Long.class, String.class, String.class, String.class, String.class, Principal.class).getAnnotation(Transactional.class));
+    }
+    @Test void congeAnnuelAuDelaDuSoldeRefuse() {
+        salarie("MLC", "Actif");
+        when(congeService.solde(1L)).thenReturn(18);
+        var ex = assertThrows(ResponseStatusException.class,
+                () -> conge.valider(1L, "Congé annuel", "2026-12-05", 25, acteur));
+        assertEquals(409, ex.getStatusCode().value());
+        verifyNoInteractions(conges, audit);
+    }
+
+    @Test void consultationSoldeHorsMlcRefusee() {
+        salarie("AUTRE", "Actif");
+        assertThrows(AccessDeniedException.class, () -> conge.solde(1L));
+        verifyNoInteractions(congeService);
+    }
+
+    @Test void departFuturOuRetroactifRefuseSansEcriture() {
+        salarie("MLC", "Actif");
+        var aujourdHui = LocalDate.now(java.time.ZoneId.of("Africa/Douala"));
+        for (var date : java.util.List.of(aujourdHui.plusDays(1), aujourdHui.minusDays(1))) {
+            var ex = assertThrows(ResponseStatusException.class,
+                    () -> depart.valider(1L, "Démission", date.toString(), acteur));
+            assertEquals(409, ex.getStatusCode().value());
+        }
+        verifyNoInteractions(departs, contrats, audit, departService);
     }
 }

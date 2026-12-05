@@ -42,7 +42,7 @@ class ApiSecurityTest {
         salaries.deleteAll();
 
         Utilisateur drh = new Utilisateur();
-        drh.setLogin("drh"); drh.setMotDePasse(encoder.encode("drh123"));
+        drh.setLogin("fixture-api-drh"); drh.setMotDePasse(encoder.encode("fixture-api-password"));
         drh.setRole("DRH"); drh.setSociete("MLC");
         utilisateurs.save(drh);
 
@@ -66,7 +66,7 @@ class ApiSecurityTest {
     void login_valide_renvoieUnJeton() throws Exception {
         mvc.perform(post("/api/v1/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"login\":\"drh\",\"motDePasse\":\"drh123\"}"))
+                        .content("{\"login\":\"fixture-api-drh\",\"motDePasse\":\"fixture-api-password\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.token").isNotEmpty())
                 .andExpect(jsonPath("$.role").value("DRH"));
@@ -76,7 +76,7 @@ class ApiSecurityTest {
     void login_mauvaisMotDePasse_renvoie401() throws Exception {
         mvc.perform(post("/api/v1/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"login\":\"drh\",\"motDePasse\":\"faux\"}"))
+                        .content("{\"login\":\"fixture-api-drh\",\"motDePasse\":\"faux\"}"))
                 .andExpect(status().isUnauthorized());
     }
 
@@ -84,7 +84,7 @@ class ApiSecurityTest {
     void login_champManquant_renvoie400() throws Exception {
         mvc.perform(post("/api/v1/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"login\":\"drh\"}"))
+                        .content("{\"login\":\"fixture-api-drh\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.statut").value(400));
     }
@@ -98,7 +98,7 @@ class ApiSecurityTest {
     @Test
     void salaries_avecJetonDrh_renvoieLaListe() throws Exception {
         mvc.perform(get("/api/v1/salaries")
-                        .header("Authorization", "Bearer " + jeton("drh", "drh123")))
+                        .header("Authorization", "Bearer " + jeton("fixture-api-drh", "fixture-api-password")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].matricule").value("MLC-001"));
     }
@@ -106,8 +106,20 @@ class ApiSecurityTest {
     @Test
     void paie_salarieInconnu_renvoie404Json() throws Exception {
         mvc.perform(get("/api/v1/salaries/999999/paie")
-                        .header("Authorization", "Bearer " + jeton("drh", "drh123")))
+                        .header("Authorization", "Bearer " + jeton("fixture-api-drh", "fixture-api-password")))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.statut").value(404));
+    }
+    @Test
+    void loginCompteDemoRefuseMemeAvecMotDePasseCorrect() throws Exception {
+        var u = new Utilisateur();
+        u.setLogin("drh"); u.setRole("DRH"); u.setSociete("MLC");
+        u.setMotDePasse(encoder.encode("fixture-demo-blocked"));
+        utilisateurs.saveAndFlush(u);
+        mvc.perform(post("/api/v1/auth/login")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(java.util.Map.of(
+                        "login", "drh", "motDePasse", "fixture-demo-blocked"))))
+                .andExpect(status().isUnauthorized());
     }
 }
